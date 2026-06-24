@@ -37,15 +37,18 @@ export type LideradoInput = {
   whatsapp: string;
   cpf?: string;
   data_nascimento?: string;
+  mae?: string;
   titulo_eleitoral?: string;
   municipio?: string;
   zona?: string;
   secao?: string;
   local_votacao?: string;
   situacao_eleitoral?: SituacaoEleitoral;
+  biometria?: 'Sim' | 'Não';
   uf?: string;
   cep?: string;
   endereco?: string;
+  assinatura?: string;
   lgpd_consent: boolean;
 };
 

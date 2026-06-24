@@ -28,6 +28,20 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Token inválido/expirado (401): encerra a sessão para forçar novo login.
+// Evita o app ficar "logado" com um token que o servidor rejeita — sintoma:
+// dashboard vazio e cadastros presos em "Pendente".
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const isLogin = (error?.config?.url ?? '').includes('/auth/login');
+    if (axios.isAxiosError(error) && error.response?.status === 401 && !isLogin) {
+      void useAuthStore.getState().signOut();
+    }
+    return Promise.reject(error);
+  }
+);
+
 type LoginResponse = {
   success: boolean;
   token: string;

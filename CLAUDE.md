@@ -11,6 +11,7 @@ gestão/captação eleitoral que está em produção em `D:\apoiadores`.
 - [`docs/02-SEGURANCA.md`](docs/02-SEGURANCA.md) — segredos a rotacionar e regras de auth.
 - [`docs/04-PUBLICACAO.md`](docs/04-PUBLICACAO.md) — runbook de build/publicação (EAS + lojas).
 - [`docs/05-DEPLOY-BACKEND.md`](docs/05-DEPLOY-BACKEND.md) — deploy da API em PROD (faça antes do build).
+- [`docs/06-MODULO-ADMIN.md`](docs/06-MODULO-ADMIN.md) — avaliação + plano do módulo admin no app.
 
 ## Mantenha o registro atualizado
 

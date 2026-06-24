@@ -2,17 +2,17 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import { Spacing } from '@/constants/theme';
 import { useAutoSync } from '@/hooks/use-sync';
 import { useTheme } from '@/hooks/use-theme';
+import { isAdminTipo } from '@/lib/admin';
 import { countNaoLidas } from '@/lib/mensagens';
 import { getResultados } from '@/lib/resultados';
 import { useAuthStore } from '@/stores/auth';
 
 const PRIMARY = '#D0E332';
-const GREEN = '#30A46C';
-const PURPLE = '#8E4EC6';
 
 export default function HomeScreen() {
   const theme = useTheme();
@@ -33,7 +33,18 @@ export default function HomeScreen() {
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ScrollView contentContainerStyle={styles.content}>
-          <Text style={[styles.hello, { color: theme.text }]}>Olá, {user?.nome ?? 'líder'} 👋</Text>
+          <View style={styles.headerRow}>
+            <Text style={[styles.hello, { color: theme.text, flex: 1 }]} numberOfLines={1}>
+              Olá, {user?.nome ?? 'líder'} 👋
+            </Text>
+            <Pressable
+              onPress={signOut}
+              hitSlop={8}
+              accessibilityLabel="Sair"
+              style={({ pressed }) => [styles.signoutBtn, { opacity: pressed ? 0.55 : 1 }]}>
+              <LogoutIcon color={theme.text} size={24} />
+            </Pressable>
+          </View>
           <Text style={[styles.sub, { color: theme.textSecondary }]}>
             {user?.municipio ? `${user.municipio}${user.uf ? `/${user.uf}` : ''}` : 'Painel do líder'}
           </Text>
@@ -50,9 +61,9 @@ export default function HomeScreen() {
           ) : (
             <>
               <View style={styles.statsRow}>
-                <Stat label="Hoje" value={r?.hoje ?? 0} color={GREEN} theme={theme} />
-                <Stat label="Semana" value={r?.semana ?? 0} color={PRIMARY} theme={theme} />
-                <Stat label="Total" value={r?.total ?? 0} color={PURPLE} theme={theme} />
+                <Stat label="Hoje" value={r?.hoje ?? 0} theme={theme} />
+                <Stat label="Semana" value={r?.semana ?? 0} theme={theme} />
+                <Stat label="Total" value={r?.total ?? 0} theme={theme} />
               </View>
               {r?.meta_municipio != null && (
                 <Text style={[styles.meta, { color: theme.textSecondary }]}>
@@ -60,6 +71,19 @@ export default function HomeScreen() {
                 </Text>
               )}
             </>
+          )}
+
+          {isAdminTipo(user?.tipo) && (
+            <Pressable
+              onPress={() => router.push('/admin' as never)}
+              style={({ pressed }) => [styles.adminCard, { backgroundColor: PRIMARY, opacity: pressed ? 0.85 : 1 }]}>
+              <Text style={styles.adminEmoji}>🛠️</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.adminTitle}>Gestão (admin)</Text>
+                <Text style={styles.adminSub}>Dashboard, metas, líderes, mensagens, liderados</Text>
+              </View>
+              <Text style={styles.adminArrow}>›</Text>
+            </Pressable>
           )}
 
           <Text style={[styles.section, { color: theme.textSecondary }]}>Ações</Text>
@@ -71,12 +95,6 @@ export default function HomeScreen() {
             <Action label="Mensagens" emoji="✉️" onPress={() => router.push('/mensagens')} theme={theme} badge={naoLidas.data ?? 0} />
             <Action label="QR de captação" emoji="🔗" onPress={() => router.push('/qr-captacao')} theme={theme} />
           </View>
-
-          <Pressable
-            onPress={signOut}
-            style={({ pressed }) => [styles.signout, { opacity: pressed ? 0.6 : 1 }]}>
-            <Text style={{ color: '#E5484D', fontWeight: '700' }}>Sair</Text>
-          </Pressable>
         </ScrollView>
       </SafeAreaView>
     </View>
@@ -86,19 +104,35 @@ export default function HomeScreen() {
 function Stat({
   label,
   value,
-  color,
   theme,
 }: {
   label: string;
   value: number;
-  color: string;
   theme: ReturnType<typeof useTheme>;
 }) {
   return (
     <View style={[styles.stat, { backgroundColor: theme.backgroundElement }]}>
-      <Text style={[styles.statValue, { color }]}>{value}</Text>
+      <Text style={[styles.statValue, { color: theme.text }]}>{value}</Text>
       <Text style={[styles.statLabel, { color: theme.textSecondary }]}>{label}</Text>
     </View>
+  );
+}
+
+function LogoutIcon({ color, size = 24 }: { color: string; size?: number }) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round">
+      <Path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <Path d="M16 17l5-5-5-5" />
+      <Path d="M21 12H9" />
+    </Svg>
   );
 }
 
@@ -142,9 +176,23 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   safe: { flex: 1 },
   content: { padding: Spacing.four, gap: Spacing.two },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  signoutBtn: { padding: Spacing.one },
   hello: { fontSize: 26, fontWeight: '700' },
   sub: { fontSize: 15 },
   section: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', marginTop: Spacing.four },
+  adminCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    borderRadius: Spacing.three,
+    padding: Spacing.three,
+    marginTop: Spacing.three,
+  },
+  adminEmoji: { fontSize: 26 },
+  adminTitle: { color: '#0D6343', fontSize: 16, fontWeight: '800' },
+  adminSub: { color: '#0D6343', fontSize: 12, opacity: 0.85 },
+  adminArrow: { color: '#0D6343', fontSize: 28, fontWeight: '300' },
   card: { borderRadius: Spacing.three, padding: Spacing.four, alignItems: 'center' },
   statsRow: { flexDirection: 'row', gap: Spacing.two },
   stat: { flex: 1, borderRadius: Spacing.three, paddingVertical: Spacing.four, alignItems: 'center', gap: 2 },
@@ -175,5 +223,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: '#fff', fontSize: 12, fontWeight: '800' },
-  signout: { alignItems: 'center', padding: Spacing.three, marginTop: Spacing.three },
 });

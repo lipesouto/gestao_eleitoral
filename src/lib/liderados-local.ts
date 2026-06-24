@@ -18,6 +18,7 @@ export type LocalLiderado = {
   whatsapp: string;
   cpf: string | null;
   data_nascimento: string | null;
+  mae: string | null;
   titulo_eleitoral: string | null;
   municipio: string | null;
   uf: string | null;
@@ -27,6 +28,8 @@ export type LocalLiderado = {
   endereco: string | null;
   cep: string | null;
   situacao_eleitoral: SituacaoEleitoral;
+  biometria: 'Sim' | 'Não';
+  assinatura: string | null;
   lgpd_consent: boolean;
   created_at: string | null;
 };
@@ -100,6 +103,17 @@ async function patch(localId: number, changes: Partial<LocalLiderado>): Promise<
   await db.runAsync('UPDATE liderados SET data = ? WHERE local_id = ?', JSON.stringify(merged), localId);
 }
 
+async function remove(localId: number): Promise<void> {
+  if (Platform.OS === 'web') {
+    const state = webLoad();
+    state.rows = state.rows.filter((r) => r.local_id !== localId);
+    webSave(state);
+    return;
+  }
+  const db = await getDb();
+  await db.runAsync('DELETE FROM liderados WHERE local_id = ?', localId);
+}
+
 // ---------------------------------------------------------------------------
 // API do repositório local (compartilhada entre plataformas)
 // ---------------------------------------------------------------------------
@@ -110,6 +124,7 @@ function applyInput(base: Partial<LocalLiderado>, input: Partial<LideradoInput>)
   if (input.whatsapp !== undefined) out.whatsapp = input.whatsapp.trim();
   if (input.cpf !== undefined) out.cpf = norm(input.cpf);
   if (input.data_nascimento !== undefined) out.data_nascimento = norm(input.data_nascimento);
+  if (input.mae !== undefined) out.mae = norm(input.mae);
   if (input.titulo_eleitoral !== undefined) out.titulo_eleitoral = norm(input.titulo_eleitoral);
   if (input.municipio !== undefined) out.municipio = norm(input.municipio);
   if (input.uf !== undefined) out.uf = norm(input.uf);
@@ -119,6 +134,8 @@ function applyInput(base: Partial<LocalLiderado>, input: Partial<LideradoInput>)
   if (input.endereco !== undefined) out.endereco = norm(input.endereco);
   if (input.cep !== undefined) out.cep = norm(input.cep);
   if (input.situacao_eleitoral !== undefined) out.situacao_eleitoral = input.situacao_eleitoral;
+  if (input.biometria !== undefined) out.biometria = input.biometria;
+  if (input.assinatura !== undefined) out.assinatura = norm(input.assinatura);
   if (input.lgpd_consent !== undefined) out.lgpd_consent = input.lgpd_consent;
   return out;
 }
@@ -157,9 +174,9 @@ export async function localCreate(input: LideradoInput): Promise<LocalLiderado> 
       updated_at: nowIso(),
       created_at: nowIso(),
       // defaults
-      cpf: null, data_nascimento: null, titulo_eleitoral: null, municipio: null, uf: null,
+      cpf: null, data_nascimento: null, mae: null, titulo_eleitoral: null, municipio: null, uf: null,
       zona: null, secao: null, local_votacao: null, endereco: null, cep: null,
-      situacao_eleitoral: 'nao_informado', lgpd_consent: false,
+      situacao_eleitoral: 'nao_informado', biometria: 'Não', assinatura: null, lgpd_consent: false,
     },
     input
   ) as NewRow;
@@ -211,6 +228,7 @@ export async function upsertFromServer(l: Liderado): Promise<void> {
     whatsapp: l.whatsapp,
     cpf: l.cpf,
     data_nascimento: l.data_nascimento,
+    mae: l.mae,
     titulo_eleitoral: l.titulo_eleitoral,
     municipio: l.municipio,
     uf: l.uf,
@@ -220,6 +238,8 @@ export async function upsertFromServer(l: Liderado): Promise<void> {
     endereco: l.endereco,
     cep: l.cep,
     situacao_eleitoral: l.situacao_eleitoral,
+    biometria: l.biometria,
+    assinatura: l.assinatura ?? null,
     lgpd_consent: l.lgpd_consent,
     created_at: l.created_at,
   };
@@ -230,6 +250,23 @@ export async function upsertFromServer(l: Liderado): Promise<void> {
   }
 }
 
+/**
+ * Remove cópias locais já SINCRONIZADAS cujo server_id não está mais no servidor
+ * (ex.: duplicata apagada no site). Preserva registros pendentes/erro (ainda não enviados).
+ */
+export async function pruneSyncedNotIn(serverIds: number[]): Promise<number> {
+  const set = new Set(serverIds);
+  const rows = await loadAll();
+  let removed = 0;
+  for (const r of rows) {
+    if (r.sync_status === 'synced' && r.server_id != null && !set.has(r.server_id)) {
+      await remove(r.local_id);
+      removed++;
+    }
+  }
+  return removed;
+}
+
 /** Converte um registro local no payload aceito pela API. */
 export function rowToInput(r: LocalLiderado): LideradoInput {
   const opt = (v: string | null) => (v === null || v === '' ? undefined : v);
@@ -238,6 +275,7 @@ export function rowToInput(r: LocalLiderado): LideradoInput {
     whatsapp: r.whatsapp,
     cpf: opt(r.cpf),
     data_nascimento: opt(r.data_nascimento),
+    mae: opt(r.mae),
     titulo_eleitoral: opt(r.titulo_eleitoral),
     municipio: opt(r.municipio),
     uf: opt(r.uf),
@@ -247,6 +285,8 @@ export function rowToInput(r: LocalLiderado): LideradoInput {
     endereco: opt(r.endereco),
     cep: opt(r.cep),
     situacao_eleitoral: r.situacao_eleitoral,
+    biometria: r.biometria,
+    assinatura: opt(r.assinatura),
     lgpd_consent: r.lgpd_consent,
   };
 }

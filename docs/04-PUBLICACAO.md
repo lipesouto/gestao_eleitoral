@@ -23,8 +23,8 @@
 - [ ] 🧑‍💻 **Ícone e splash:** os arquivos em `assets/images/` (`icon.png`, `splash-icon.png`,
       `android-icon-*`, `favicon.png`) ainda são os do scaffold Expo. **Substituir pela identidade
       da campanha** (mesmos nomes/dimensões). Cor do splash já é `#208AEF` (ver `app.json`).
-- [ ] Conferir `app.json`: `name` ("Apoiadores"), `version` (1.0.0), `ios.bundleIdentifier` e
-      `android.package` (`com.drhenriquepaes.apoiadores`). O `versionCode`/`buildNumber` é gerido
+- [ ] Conferir `app.json`: `name` ("Gestão Eleitoral"), `version` (1.0.0), `ios.bundleIdentifier` e
+      `android.package` (`br.com.apoiadoresdrhenriquepaes`). O `versionCode`/`buildNumber` é gerido
       pelo EAS (`appVersionSource: remote` + `autoIncrement` na produção).
 
 ## 2. Inicializar o EAS (uma vez)
@@ -59,7 +59,7 @@ aceite o gerenciamento automático.
 ## 5. Submeter às lojas
 
 ### Android (Google Play)
-1. 🧑‍💻 No Play Console, crie o app `com.drhenriquepaes.apoiadores`.
+1. 🧑‍💻 No Play Console, crie o app `br.com.apoiadoresdrhenriquepaes`.
 2. 🧑‍💻 Crie uma **conta de serviço** com acesso à API do Google Play e baixe o JSON;
    salve como `play-service-account.json` na raiz (já está no `.gitignore`).
 3. `npm run submit:android` (usa o perfil `production` do `eas.json`, track `internal`).

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Apoiadores",
+    "name": "Gestão Eleitoral",
     "slug": "apoiadores-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,12 +8,15 @@
     "scheme": "apoiadores",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/images/icon.png",
-      "bundleIdentifier": "com.drhenriquepaes.apoiadores",
-      "supportsTablet": true
+      "icon": "./assets/images/icon-ios.png",
+      "bundleIdentifier": "br.com.apoiadoresdrhenriquepaes",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
-      "package": "com.drhenriquepaes.apoiadores",
+      "package": "br.com.apoiadoresdrhenriquepaes",
       "adaptiveIcon": {
         "backgroundColor": "#0D6343",
         "foregroundImage": "./assets/images/icon.png"

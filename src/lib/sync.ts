@@ -11,7 +11,14 @@ import {
   pendingAtividades,
 } from './atividades-local';
 import { createLiderado, listLiderados, updateLiderado } from './liderados';
-import { markError, markSynced, pendingRows, rowToInput, upsertFromServer } from './liderados-local';
+import {
+  markError,
+  markSynced,
+  pendingRows,
+  pruneSyncedNotIn,
+  rowToInput,
+  upsertFromServer,
+} from './liderados-local';
 
 export async function getOnline(): Promise<boolean> {
   if (Platform.OS === 'web') {
@@ -109,19 +116,34 @@ async function pullServer(): Promise<number> {
   for (const l of list) {
     await upsertFromServer(l);
   }
+  // Reconcilia: remove cópias locais já sincronizadas que sumiram do servidor (duplicatas apagadas).
+  await pruneSyncedNotIn(list.map((l) => l.id));
   return list.length;
 }
 
-/** Envia pendências e baixa o servidor. Retorna null se estiver offline. */
-export async function syncNow(): Promise<SyncResult | null> {
-  if (!(await getOnline())) return null;
-  const lid = await pushPending();
-  const ativ = await pushPendingAtividades();
-  let pulled = 0;
-  try {
-    pulled = await pullServer();
-  } catch {
-    // pull pode falhar (token expirado/erro) — ignora, pendências já foram tentadas
-  }
-  return { pushed: lid.pushed + ativ.pushed, failed: lid.failed + ativ.failed, pulled };
+// Lock: garante que apenas UMA sincronização rode por vez. Chamadas concorrentes
+// (vários ecrãs disparam syncNow ao abrir) compartilham a mesma execução — evita
+// enviar o mesmo registro pendente duas vezes (que gerava duplicatas).
+let syncInFlight: Promise<SyncResult | null> | null = null;
+
+/** Envia pendências e baixa o servidor. Retorna null se estiver offline. Serializado. */
+export function syncNow(): Promise<SyncResult | null> {
+  if (syncInFlight) return syncInFlight;
+  syncInFlight = (async () => {
+    try {
+      if (!(await getOnline())) return null;
+      const lid = await pushPending();
+      const ativ = await pushPendingAtividades();
+      let pulled = 0;
+      try {
+        pulled = await pullServer();
+      } catch {
+        // pull pode falhar (token expirado/erro) — ignora, pendências já foram tentadas
+      }
+      return { pushed: lid.pushed + ativ.pushed, failed: lid.failed + ativ.failed, pulled };
+    } finally {
+      syncInFlight = null;
+    }
+  })();
+  return syncInFlight;
 }

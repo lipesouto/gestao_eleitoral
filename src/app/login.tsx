@@ -5,6 +5,7 @@ import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -13,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { z } from 'zod';
 
 import { Spacing } from '@/constants/theme';
@@ -22,6 +24,9 @@ import { APP_VERSION_LABEL } from '@/lib/version';
 import { useAuthStore } from '@/stores/auth';
 
 const PRIMARY = '#D0E332';
+
+const INSTAGRAM_URL = 'https://www.instagram.com/drhenriquepaes/';
+const FACEBOOK_URL = 'https://www.facebook.com/perfil.henriquepaes';
 
 const schema = z.object({
   email: z.string().min(1, 'Informe o email').email('Email inválido'),
@@ -67,7 +72,7 @@ export default function LoginScreen() {
                 style={styles.logo}
                 contentFit="contain"
               />
-              <Text style={[styles.title, { color: theme.text }]}>Apoiadores</Text>
+              <Text style={[styles.title, { color: theme.text }]}>Gestão Eleitoral</Text>
               <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
                 Acesso do líder de campo
               </Text>
@@ -139,6 +144,7 @@ export default function LoginScreen() {
             )}
           </View>
         </KeyboardAvoidingView>
+        <SocialLinks theme={theme} />
         <Text style={[styles.version, { color: theme.textSecondary }]}>{APP_VERSION_LABEL}</Text>
       </SafeAreaView>
     </View>
@@ -162,6 +168,75 @@ function Field({
       {children}
       {error ? <Text style={styles.fieldError}>{error}</Text> : null}
     </View>
+  );
+}
+
+function SocialLinks({ theme }: { theme: ReturnType<typeof useTheme> }) {
+  const open = (url: string) => {
+    void Linking.openURL(url).catch(() => {});
+  };
+  return (
+    <View style={styles.social}>
+      <Text style={[styles.socialLabel, { color: theme.textSecondary }]}>Siga o Dr. Henrique Paes</Text>
+      <View style={styles.socialRow}>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Instagram do Dr. Henrique Paes"
+          hitSlop={8}
+          onPress={() => open(INSTAGRAM_URL)}
+          style={({ pressed }) => [
+            styles.socialBtn,
+            { borderColor: theme.backgroundSelected, opacity: pressed ? 0.6 : 1 },
+          ]}>
+          <InstagramIcon color={theme.text} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Facebook do Dr. Henrique Paes"
+          hitSlop={8}
+          onPress={() => open(FACEBOOK_URL)}
+          style={({ pressed }) => [
+            styles.socialBtn,
+            { borderColor: theme.backgroundSelected, opacity: pressed ? 0.6 : 1 },
+          ]}>
+          <FacebookIcon color={theme.text} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function InstagramIcon({ color, size = 22 }: { color: string; size?: number }) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round">
+      <Rect x={2} y={2} width={20} height={20} rx={5} ry={5} />
+      <Path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+      <Path d="M17.5 6.5h.01" />
+    </Svg>
+  );
+}
+
+function FacebookIcon({ color, size = 22 }: { color: string; size?: number }) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round">
+      <Path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+    </Svg>
   );
 }
 
@@ -202,5 +277,16 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: '#0D6343', fontSize: 16, fontWeight: '700' },
   devHint: { fontSize: 12, textAlign: 'center', marginTop: Spacing.two },
+  social: { alignItems: 'center', gap: Spacing.two, paddingTop: Spacing.two },
+  socialLabel: { fontSize: 13 },
+  socialRow: { flexDirection: 'row', gap: Spacing.three },
+  socialBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   version: { fontSize: 12, textAlign: 'center', paddingBottom: Spacing.two, opacity: 0.7 },
 });

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,22 +15,26 @@ import {
 } from 'react-native';
 import { z } from 'zod';
 
+import { SignatureField } from '@/components/signature-field';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { apiErrorMessage } from '@/lib/api';
 import { lookupCep, onlyDigits } from '@/lib/cep';
-import type { LideradoInput } from '@/lib/liderados';
+import { SITUACAO_LABELS, type LideradoInput, type SituacaoEleitoral } from '@/lib/liderados';
 import { localCreate, localGet, localUpdate } from '@/lib/liderados-local';
 import { buscarLocais, type LocalVotacao } from '@/lib/locais';
 import { syncNow } from '@/lib/sync';
 
 const PRIMARY = '#D0E332';
 
+const LGPD_URL = 'https://apoiadoresdrhenriquepaes.com.br/termos_lgpd.php';
+
 const schema = z.object({
   nome: z.string().min(1, 'Informe o nome'),
   whatsapp: z.string().min(8, 'Informe o WhatsApp'),
   cpf: z.string(),
   data_nascimento: z.string(),
+  mae: z.string(),
   titulo_eleitoral: z.string(),
   cep: z.string(),
   municipio: z.string(),
@@ -38,6 +43,9 @@ const schema = z.object({
   secao: z.string(),
   local_votacao: z.string(),
   endereco: z.string(),
+  situacao_eleitoral: z.enum(['nao_informado', 'apto', 'inapto', 'pendente_validacao']),
+  biometria: z.enum(['Sim', 'Não']),
+  assinatura: z.string(),
   lgpd_consent: z.boolean(),
 });
 type FormData = z.infer<typeof schema>;
@@ -47,6 +55,7 @@ const EMPTY: FormData = {
   whatsapp: '',
   cpf: '',
   data_nascimento: '',
+  mae: '',
   titulo_eleitoral: '',
   cep: '',
   municipio: '',
@@ -55,8 +64,20 @@ const EMPTY: FormData = {
   secao: '',
   local_votacao: '',
   endereco: '',
+  situacao_eleitoral: 'nao_informado',
+  biometria: 'Não',
+  assinatura: '',
   lgpd_consent: false,
 };
+
+const SITUACAO_OPTIONS = (Object.keys(SITUACAO_LABELS) as SituacaoEleitoral[]).map((v) => ({
+  value: v,
+  label: SITUACAO_LABELS[v],
+}));
+const BIOMETRIA_OPTIONS = [
+  { value: 'Sim' as const, label: 'Sim' },
+  { value: 'Não' as const, label: 'Não' },
+];
 
 function toPayload(v: FormData): LideradoInput {
   const opt = (s: string) => (s.trim() === '' ? undefined : s.trim());
@@ -64,7 +85,8 @@ function toPayload(v: FormData): LideradoInput {
     nome: v.nome.trim(),
     whatsapp: v.whatsapp.trim(),
     cpf: opt(v.cpf),
-    data_nascimento: opt(v.data_nascimento),
+    data_nascimento: brToIso(v.data_nascimento),
+    mae: opt(v.mae),
     titulo_eleitoral: opt(v.titulo_eleitoral),
     cep: opt(v.cep),
     municipio: opt(v.municipio),
@@ -73,11 +95,31 @@ function toPayload(v: FormData): LideradoInput {
     secao: opt(v.secao),
     local_votacao: opt(v.local_votacao),
     endereco: opt(v.endereco),
+    situacao_eleitoral: v.situacao_eleitoral,
+    biometria: v.biometria,
+    assinatura: opt(v.assinatura),
     lgpd_consent: v.lgpd_consent,
   };
 }
 
 const keyOf = (l: LocalVotacao) => `${l.zona}|${l.secao}|${l.local}`;
+
+// Data no formato brasileiro DD/MM/AAAA <-> ISO YYYY-MM-DD (que o banco espera).
+function maskDateBr(v: string): string {
+  const d = v.replace(/\D/g, '').slice(0, 8);
+  if (d.length <= 2) return d;
+  if (d.length <= 4) return `${d.slice(0, 2)}/${d.slice(2)}`;
+  return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+}
+function brToIso(br: string): string | undefined {
+  const m = br.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : undefined;
+}
+function isoToBr(iso: string | null): string {
+  if (!iso) return '';
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
 
 export default function LideradoFormScreen() {
   const theme = useTheme();
@@ -92,6 +134,7 @@ export default function LideradoFormScreen() {
   const [locaisLoading, setLocaisLoading] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
 
   const {
     control,
@@ -114,7 +157,8 @@ export default function LideradoFormScreen() {
         nome: d.nome ?? '',
         whatsapp: d.whatsapp ?? '',
         cpf: d.cpf ?? '',
-        data_nascimento: d.data_nascimento ?? '',
+        data_nascimento: isoToBr(d.data_nascimento),
+        mae: d.mae ?? '',
         titulo_eleitoral: d.titulo_eleitoral ?? '',
         cep: d.cep ?? '',
         municipio: d.municipio ?? '',
@@ -123,6 +167,9 @@ export default function LideradoFormScreen() {
         secao: d.secao ?? '',
         local_votacao: d.local_votacao ?? '',
         endereco: d.endereco ?? '',
+        situacao_eleitoral: d.situacao_eleitoral ?? 'nao_informado',
+        biometria: d.biometria ?? 'Não',
+        assinatura: d.assinatura ?? '',
         lgpd_consent: d.lgpd_consent,
       });
     }
@@ -203,13 +250,17 @@ export default function LideradoFormScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <Stack.Screen options={{ title: isEdit ? 'Editar liderado' : 'Novo liderado' }} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        scrollEnabled={scrollEnabled}>
         <Input control={control} name="nome" label="Nome *" theme={theme} error={errors.nome?.message} autoCapitalize="words" />
         <Input control={control} name="whatsapp" label="WhatsApp *" theme={theme} error={errors.whatsapp?.message} keyboardType="phone-pad" placeholder="(21) 90000-0000" />
         <Row>
           <Input control={control} name="cpf" label="CPF" theme={theme} keyboardType="numbers-and-punctuation" placeholder="000.000.000-00" flex />
-          <Input control={control} name="data_nascimento" label="Nascimento" theme={theme} placeholder="AAAA-MM-DD" flex />
+          <Input control={control} name="data_nascimento" label="Nascimento" theme={theme} placeholder="DD/MM/AAAA" keyboardType="number-pad" mask={maskDateBr} flex />
         </Row>
+        <Input control={control} name="mae" label="Nome da mãe" theme={theme} autoCapitalize="words" />
 
         <Text style={[styles.section, { color: theme.textSecondary }]}>Endereço</Text>
         <Row>
@@ -260,6 +311,48 @@ export default function LideradoFormScreen() {
         </Row>
         <Input control={control} name="titulo_eleitoral" label="Título eleitoral (opcional)" theme={theme} keyboardType="number-pad" />
 
+        <Text style={[styles.section, { color: theme.textSecondary }]}>Situação eleitoral</Text>
+        <Controller
+          control={control}
+          name="situacao_eleitoral"
+          render={({ field: { value, onChange } }) => (
+            <ChipSelect options={SITUACAO_OPTIONS} value={value} onChange={onChange} theme={theme} />
+          )}
+        />
+        <Text style={[styles.label, { color: theme.textSecondary, marginTop: Spacing.two }]}>Biometria completa</Text>
+        <Controller
+          control={control}
+          name="biometria"
+          render={({ field: { value, onChange } }) => (
+            <ChipSelect options={BIOMETRIA_OPTIONS} value={value} onChange={onChange} theme={theme} />
+          )}
+        />
+
+        <Text style={[styles.section, { color: theme.textSecondary }]}>Assinatura digital (opcional)</Text>
+        <Controller
+          control={control}
+          name="assinatura"
+          render={({ field: { value, onChange } }) => (
+            <SignatureField
+              value={value}
+              onChange={onChange}
+              theme={theme}
+              onDrawStart={() => setScrollEnabled(false)}
+              onDrawEnd={() => setScrollEnabled(true)}
+            />
+          )}
+        />
+
+        <Pressable
+          onPress={() => void Linking.openURL(LGPD_URL).catch(() => {})}
+          hitSlop={6}
+          accessibilityRole="link"
+          style={styles.lgpdLink}>
+          <Text style={[styles.lgpdLinkText, { color: PRIMARY }]}>
+            Ler os termos de tratamento de dados (LGPD)
+          </Text>
+        </Pressable>
+
         <Controller
           control={control}
           name="lgpd_consent"
@@ -307,10 +400,11 @@ type InputProps = {
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   keyboardType?: 'default' | 'phone-pad' | 'number-pad' | 'numbers-and-punctuation';
   maxLength?: number;
+  mask?: (value: string) => string;
   onBlurExtra?: (value: string) => void;
 };
 
-function Input({ control, name, label, theme, error, flex, placeholder, autoCapitalize = 'none', keyboardType = 'default', maxLength, onBlurExtra }: InputProps) {
+function Input({ control, name, label, theme, error, flex, placeholder, autoCapitalize = 'none', keyboardType = 'default', maxLength, mask, onBlurExtra }: InputProps) {
   return (
     <View style={[styles.field, flex && { flex: 1 }]}>
       <Text style={[styles.label, { color: theme.textSecondary }]}>{label}</Text>
@@ -321,7 +415,7 @@ function Input({ control, name, label, theme, error, flex, placeholder, autoCapi
           <TextInput
             style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
             value={String(value ?? '')}
-            onChangeText={onChange}
+            onChangeText={(t) => onChange(mask ? mask(t) : t)}
             onBlur={() => {
               onBlur();
               onBlurExtra?.(String(value ?? ''));
@@ -339,8 +433,46 @@ function Input({ control, name, label, theme, error, flex, placeholder, autoCapi
   );
 }
 
+function ChipSelect<T extends string>({
+  options,
+  value,
+  onChange,
+  theme,
+}: {
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  theme: ReturnType<typeof useTheme>;
+}) {
+  return (
+    <View style={styles.chips}>
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            style={[
+              styles.chip,
+              {
+                borderColor: active ? PRIMARY : theme.backgroundSelected,
+                backgroundColor: active ? PRIMARY : 'transparent',
+              },
+            ]}>
+            <Text style={{ color: active ? '#0D6343' : theme.text, fontWeight: active ? '700' : '500', fontSize: 14 }}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  chip: { borderWidth: 1, borderRadius: 999, paddingVertical: Spacing.one + 2, paddingHorizontal: Spacing.three },
   center: { alignItems: 'center', justifyContent: 'center' },
   content: { padding: Spacing.four, gap: Spacing.two, paddingBottom: Spacing.six },
   row: { flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' },
@@ -360,7 +492,9 @@ const styles = StyleSheet.create({
   localCard: { borderWidth: 1, borderRadius: Spacing.two, padding: Spacing.three, gap: 2 },
   localName: { fontSize: 14, fontWeight: '700' },
   localSub: { fontSize: 12 },
-  consent: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.three },
+  lgpdLink: { marginTop: Spacing.three },
+  lgpdLinkText: { fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
+  consent: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.two },
   checkbox: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   check: { color: '#0D6343', fontSize: 15, fontWeight: '900' },
   consentText: { flex: 1, fontSize: 14 },
